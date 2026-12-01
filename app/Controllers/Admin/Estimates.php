@@ -6,6 +6,8 @@ use App\Controllers\BaseController;
 use App\Models\ProposalModel;
 use App\Models\ProposalItemModel;
 use App\Models\ProposalImageModel;
+use App\Services\PDFService;
+use CodeIgniter\HTTP\ResponseInterface;
 
 class Estimates extends BaseController
 {
@@ -165,5 +167,57 @@ class Estimates extends BaseController
              . view('Admin/estimate_view', ['proposal_id' => $id])
              . view('Admin/common/footer')
              . view('Admin/page_scripts/estimate_viewjs', ['proposal_id' => $id]);
+    }
+
+    public function viewDrawingSheet(int $id): ResponseInterface
+    {
+        return $this->drawingSheetResponse($id, false);
+    }
+
+    public function downloadDrawingSheet(int $id): ResponseInterface
+    {
+        return $this->drawingSheetResponse($id, true);
+    }
+
+    private function drawingSheetResponse(int $id, bool $download): ResponseInterface
+    {
+        if (!$this->authCheck()) {
+            return $this->response->setStatusCode(401)->setBody('Unauthorized');
+        }
+
+        if ($id <= 0) {
+            return $this->response->setStatusCode(404)->setBody('Drawing sheet not found');
+        }
+
+        $proposal = $this->model->find($id);
+        $relativePath = $proposal['drawing_sheet'] ?? '';
+        $pathPattern = '#^uploads/proposals/' . preg_quote((string)$id, '#') . '/[A-Za-z0-9_.-]+\.(?:png|jpe?g)$#i';
+        if (!is_string($relativePath) || !preg_match($pathPattern, $relativePath)) {
+            return $this->response->setStatusCode(404)->setBody('Drawing sheet not found');
+        }
+
+        $imagePath = FCPATH . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        if (!is_file($imagePath)) {
+            return $this->response->setStatusCode(404)->setBody('Drawing sheet not found');
+        }
+
+        try {
+            $pdf = (new PDFService())->drawingSheetToLandscapePdf($imagePath);
+        } catch (\Throwable $e) {
+            log_message('error', 'Admin\Estimates::drawingSheetResponse — ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setBody('Unable to generate drawing sheet PDF');
+        }
+
+        $projectNumber = trim((string)($proposal['project_number'] ?? ''));
+        $projectNumber = trim(preg_replace('/[^A-Za-z0-9_-]+/', '-', $projectNumber), '-');
+        $downloadName = 'drawing_sheet_' . ($projectNumber !== '' ? $projectNumber . '_' : '') . $id . '.pdf';
+
+        return $this->response
+            ->setStatusCode(200)
+            ->setContentType('application/pdf')
+            ->setHeader('Content-Disposition', ($download ? 'attachment' : 'inline') . '; filename="' . $downloadName . '"')
+            ->setHeader('Content-Length', (string)strlen($pdf))
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setBody($pdf);
     }
 }

@@ -193,6 +193,8 @@ $routes->get('admin/get/themes', 'Admin\Themes::fetch_theme');
 $routes->get('admin/estimates',                'Admin\Estimates::index');
 $routes->post('admin/estimates/list',          'Admin\Estimates::ajaxList');
 $routes->get('admin/estimates/view/(:num)',    'Admin\Estimates::view/$1');
+$routes->get('admin/estimates/drawing-sheet/(:num)', 'Admin\Estimates::downloadDrawingSheet/$1');
+$routes->get('admin/estimates/drawing-sheet/view/(:num)', 'Admin\Estimates::viewDrawingSheet/$1');
 $routes->post('admin/estimates/markPaid',      'Admin\Estimates::markPaid');
 
 //orders

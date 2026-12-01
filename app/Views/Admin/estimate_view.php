@@ -35,6 +35,12 @@
                             <a id="pdfDownloadBtn" href="#" class="btn btn-success d-none">
                                 <i class="bi bi-download"></i> Download PDF
                             </a>
+                            <a id="drawingSheetViewBtn" href="#" target="_blank" rel="noopener" class="btn btn-outline-primary d-none">
+                                <i class="bi bi-eye"></i> View Drawing Sheet
+                            </a>
+                            <a id="drawingSheetDownloadBtn" href="#" class="btn btn-outline-primary d-none">
+                                <i class="bi bi-download"></i> Download Drawing Sheet
+                            </a>
                             <a href="<?= base_url('admin/estimates') ?>" class="btn btn-secondary">
                                 <i class="bi bi-arrow-left"></i> Back to list
                             </a>
@@ -150,8 +156,8 @@
 #paidBadge.visible-el   { display: inline-block !important; }
 #markPaidBtn.visible-el { display: inline-block !important; }
 /* PDF download button */
-#pdfDownloadBtn.d-none, #pdfViewBtn.d-none { display: none !important; }
-#pdfDownloadBtn:not(.d-none), #pdfViewBtn:not(.d-none) { display: inline-flex !important; align-items: center; gap: 6px; }
+#pdfDownloadBtn.d-none, #pdfViewBtn.d-none, #drawingSheetViewBtn.d-none, #drawingSheetDownloadBtn.d-none { display: none !important; }
+#pdfDownloadBtn:not(.d-none), #pdfViewBtn:not(.d-none), #drawingSheetViewBtn:not(.d-none), #drawingSheetDownloadBtn:not(.d-none) { display: inline-flex !important; align-items: center; gap: 6px; }
 </style>
 
                 </div>

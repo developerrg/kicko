@@ -19,7 +19,7 @@ class ProposalModel extends Model
         'location', 'latitude', 'longitude',
         'sub_total_label', 'sub_total', 'gst_percent',
         'discount', 'grand_total', 'grand_total_words',
-        'pdf_file_name', 'pdf_url',
+        'pdf_file_name', 'pdf_url', 'drawing_sheet',
         'status', 'paid_status', 'created_at', 'created_by', 'updated_at', 'updated_by',
     ];
 

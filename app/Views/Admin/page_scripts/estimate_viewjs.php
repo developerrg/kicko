@@ -89,6 +89,14 @@ $(document).ready(function () {
                 $('#pdfViewBtn').attr('href', p.pdf_url).removeClass('d-none');                        // opens in the browser
                 $('#pdfDownloadBtn').attr('href', baseUrl + 'pdf/download/' + encodeURIComponent(pdfFile)).removeClass('d-none'); // forces download
             }
+            if (p.drawing_sheet) {
+                $('#drawingSheetViewBtn')
+                    .attr('href', baseUrl + 'admin/estimates/drawing-sheet/view/' + proposalId)
+                    .removeClass('d-none');
+                $('#drawingSheetDownloadBtn')
+                    .attr('href', baseUrl + 'admin/estimates/drawing-sheet/' + proposalId)
+                    .removeClass('d-none');
+            }
 
             // Paid status
             $('#paymentStatusRow').show();

@@ -70,6 +70,39 @@ class PDFService
     public function getFirstPageImage(): string { return $this->firstPageImage; }
     public function getLastPageImage(): string  { return $this->lastPageImage;  }
 
+    public function drawingSheetToLandscapePdf(string $imagePath): string
+    {
+        if (!is_file($imagePath)) {
+            throw new \InvalidArgumentException('Drawing sheet image was not found');
+        }
+
+        $imageInfo = getimagesize($imagePath);
+        if ($imageInfo === false || !in_array($imageInfo[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+            throw new \InvalidArgumentException('Drawing sheet must be a valid PNG or JPEG image');
+        }
+        $imageType = $imageInfo[2] === IMAGETYPE_PNG ? 'PNG' : 'JPG';
+
+        $pdf = new TCPDF('L', 'mm', 'A4', true, 'UTF-8', false);
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetMargins(0, 0, 0);
+        $pdf->SetAutoPageBreak(false, 0);
+        $pdf->AddPage('L', 'A4');
+
+        $margin = 5;
+        $scale  = min(
+            ($pdf->getPageWidth() - 2 * $margin) / $imageInfo[0],
+            ($pdf->getPageHeight() - 2 * $margin) / $imageInfo[1]
+        );
+        $width  = $imageInfo[0] * $scale;
+        $height = $imageInfo[1] * $scale;
+        $x      = ($pdf->getPageWidth() - $width) / 2;
+        $y      = ($pdf->getPageHeight() - $height) / 2;
+        $pdf->Image($imagePath, $x, $y, $width, $height, $imageType);
+
+        return $pdf->Output('', 'S');
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Public entry point
     // ─────────────────────────────────────────────────────────────────────────
@@ -572,9 +605,13 @@ class PDFService
     // Totals section
     // ─────────────────────────────────────────────────────────────────────────
 
+    /**
+     * Totals block: TOTAL, GST, Total, (Discount), Grand Total and the amount in words.
+     * The rows are ONE group: if the whole block does not fit on the current page, every row moves to
+     * the next page together (no row is left behind on the previous page).
+     */
     private function addTotalsSection(KicoPDF $pdf, array $t): void
     {
-        $pdf->Ln(3);
         $pdf->SetFont('helvetica', '', 9);
         $pdf->SetDrawColor(0, 0, 0);
         $pdf->SetLineWidth(0.3);
@@ -602,6 +639,14 @@ class PDFService
         }
         if (isset($t['grandTotal'])) {
             $rows[] = ['Grand Total', $this->formatIndian($t['grandTotal']), true];
+        }
+
+        // height of the whole group: gap above + one 7 mm row each + (1 mm gap + 7 mm) for the words line
+        $groupH = 3 + count($rows) * 7 + (!empty($t['grandTotalWords']) ? 8 : 0);
+        if ($pdf->GetY() + $groupH > self::PAGE_H - self::MARGIN - self::BOTTOM_LIMIT) {
+            $pdf->AddPage();
+        } else {
+            $pdf->Ln(3);
         }
 
         foreach ($rows as [$label, $value, $bold]) {

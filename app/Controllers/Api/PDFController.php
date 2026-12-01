@@ -7,6 +7,7 @@ use App\Models\ProposalModel;
 use App\Models\ProposalItemModel;
 use App\Models\ProposalImageModel;
 use App\Services\PDFService;
+use CodeIgniter\HTTP\Files\UploadedFile;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class PDFController extends BaseController
@@ -25,6 +26,7 @@ class PDFController extends BaseController
             //   A) Raw JSON body                  → Content-Type: application/json
             //   B) Multipart + `payload` JSON str → single field with full JSON
             //   C) Multipart flat fields           → customerDetails[name], items[0][productCode], ...
+            // Multipart requests may also include an optional PNG/JPEG file field `drawing_sheet`.
             $contentType = $this->request->getHeaderLine('Content-Type');
             $isMultipart = str_contains($contentType, 'multipart/form-data');
 
@@ -72,8 +74,17 @@ class PDFController extends BaseController
 
             // ── Validate uploaded images ───────────────────────────────────────
             $uploadedFiles = [];
+            $drawingSheetFile = null;
             if ($isMultipart) {
                 $fileErrors = $this->validateUploadedImages($uploadedFiles);
+                $drawingSheetFile = $this->request->getFile('drawing_sheet');
+                if ($drawingSheetFile !== null && $drawingSheetFile->getError() === UPLOAD_ERR_NO_FILE) {
+                    $drawingSheetFile = null;
+                }
+                $drawingSheetError = $this->validateDrawingSheet($drawingSheetFile);
+                if ($drawingSheetError !== null) {
+                    $fileErrors['drawing_sheet'] = $drawingSheetError;
+                }
                 if (!empty($fileErrors)) {
                     return $this->response->setStatusCode(400)->setJSON([
                         'status'  => 'error',
@@ -374,10 +385,14 @@ class PDFController extends BaseController
             $urls360    = [];
             $savedImages = [];
             $pdfImages   = []; // files + flags handed to the PDF (thumbnails; 360 images get their viewer link)
+            $drawingSheetPath = null;
 
-            if (!empty($uploadedFiles)) {
+            if (!empty($uploadedFiles) || $drawingSheetFile !== null) {
                 $imageDir = FCPATH . 'uploads/proposals/' . $proposalId . '/';
                 if (!is_dir($imageDir) && !mkdir($imageDir, 0755, true) && !is_dir($imageDir)) {
+                    if ($drawingSheetFile !== null) {
+                        throw new \RuntimeException('Failed to create drawing sheet directory: ' . $imageDir);
+                    }
                     log_message('error', "PDFController::generate — failed to create image dir: {$imageDir}");
                 } else {
                     $imageModel = new ProposalImageModel();
@@ -422,7 +437,18 @@ class PDFController extends BaseController
                         }
                     }
 
-                    // images saved individually above
+                    if ($drawingSheetFile !== null) {
+                        $drawingSheetName = 'drawing_sheet_' . time() . '_' . $drawingSheetFile->getRandomName();
+                        if (!$drawingSheetFile->move($imageDir, $drawingSheetName)) {
+                            throw new \RuntimeException('Failed to store drawing sheet for proposal #' . $proposalId);
+                        }
+
+                        $drawingSheetPath = 'uploads/proposals/' . $proposalId . '/' . $drawingSheetName;
+                        if (!$proposalModel->update($proposalId, ['drawing_sheet' => $drawingSheetPath])) {
+                            unlink($imageDir . $drawingSheetName);
+                            throw new \RuntimeException('Failed to save drawing sheet path for proposal #' . $proposalId);
+                        }
+                    }
                 }
             }
 
@@ -445,6 +471,9 @@ class PDFController extends BaseController
                     // viewUrl opens the PDF in the browser; downloadUrl forces a file download
                     'viewUrl'         => $pdfResult['downloadUrl'],
                     'downloadUrl'     => base_url('pdf/download/' . $pdfResult['fileName']),
+                    'drawingSheetDownloadUrl' => $drawingSheetPath !== null
+                        ? base_url('admin/estimates/drawing-sheet/' . $proposalId)
+                        : null,
                     'itemsCount'      => $pdfResult['itemsCount'],
                     'imagesCount'     => count($savedImages),
                     'images'          => $savedImages,
@@ -628,5 +657,31 @@ class PDFController extends BaseController
         }
 
         return $errors;
+    }
+
+    private function validateDrawingSheet(?UploadedFile $file): ?string
+    {
+        if ($file === null || $file->getError() === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        if (!$file->isValid()) {
+            return 'Upload failed: ' . $file->getErrorString();
+        }
+
+        if ($file->getSize() > self::MAX_SIZE_BYTES) {
+            return 'Drawing sheet exceeds the 50 MB limit';
+        }
+
+        $mime = $file->getMimeType();
+        $extension = strtolower($file->getClientExtension());
+        $isPng = $mime === 'image/png' && $extension === 'png';
+        $isJpeg = in_array($mime, ['image/jpeg', 'image/jpg'], true)
+            && in_array($extension, ['jpg', 'jpeg'], true);
+        if (!$isPng && !$isJpeg) {
+            return 'Drawing sheet must be a PNG or JPEG image';
+        }
+
+        return null;
     }
 }
